@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: andreev-postgres
+spec:
+  type: ClusterIP
+  selector:
+    app: andreev-postgres
+  ports:
+    - port: 5528
+      targetPort: 5432
+      protocol: TCP

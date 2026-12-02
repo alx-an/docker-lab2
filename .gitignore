@@ -12,3 +12,5 @@ venv/
 Thumbs.db
 
 !solutions/assist-py/.env.example
+
+/solutions/assist-py/k8s/app-secret.yaml

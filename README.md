@@ -263,3 +263,75 @@ docker compose up -d
 ```
 
 Именованный том PostgreSQL при обычной остановке Compose сохраняется.
+
+## Kubernetes (ЛР5)
+
+Приложение FastAPI, PostgreSQL 15 и Redis 7 развёрнуты
+в локальном кластере Kubernetes с помощью Minikube.
+
+### Подготовка кластера и образа
+
+    cd solutions/assist-py
+    minikube start -p andreev-lab5 --driver=docker --cpus=2 --memory=4096
+    docker build -t andreev-assistant:lab5 .
+    minikube -p andreev-lab5 image load andreev-assistant:lab5
+
+### Развёртывание
+
+Перед запуском необходимо создать app-secret.yaml на основе
+app-secret.example.yaml и указать свои учётные данные.
+
+    cp k8s/app-secret.example.yaml k8s/app-secret.yaml
+    chmod 600 k8s/app-secret.yaml
+    nano k8s/app-secret.yaml
+
+Применение манифестов:
+
+    kubectl --context andreev-lab5 apply -f k8s/app-configmap.yaml -f k8s/app-secret.yaml
+    kubectl --context andreev-lab5 apply -f k8s/postgres-pvc.yaml -f k8s/postgres-service.yaml -f k8s/postgres-deployment.yaml
+    kubectl --context andreev-lab5 apply -f k8s/redis-service.yaml -f k8s/redis-deployment.yaml
+    kubectl --context andreev-lab5 rollout status deployment/andreev-postgres
+    kubectl --context andreev-lab5 rollout status deployment/andreev-redis
+    kubectl --context andreev-lab5 apply -f k8s/app-deployment.yaml -f k8s/app-service.yaml
+    kubectl --context andreev-lab5 rollout status deployment/andreev-app
+
+PostgreSQL использует отдельный PersistentVolumeClaim объёмом 1 Gi.
+Внутренние сервисы PostgreSQL и Redis доступны на портах 5528 и 6468.
+Приложение использует порт 8098 и Service типа NodePort.
+
+### Проверка
+
+    kubectl --context andreev-lab5 get all
+    kubectl --context andreev-lab5 get pvc
+    kubectl --context andreev-lab5 logs deployment/andreev-app
+    URL=$(minikube -p andreev-lab5 service andreev-app --url)
+    curl "$URL/"
+    curl "$URL/health"
+    curl "$URL/weather/Moscow"
+    curl "$URL/weather/Moscow"
+    curl "$URL/cache/stats"
+    curl -X POST "$URL/notes" -H 'Content-Type: application/json' -d '{"text":"ЛР5: Kubernetes работает!"}'
+    curl "$URL/notes"
+
+Эндпоинт /health проверяет подключения к PostgreSQL и Redis.
+Ответы приложения содержат имя пода и серверное время.
+Результаты запросов погоды кэшируются на 120 секунд.
+
+### Readiness и Liveness
+
+Readiness Probe проверяет готовность приложения принимать запросы.
+Liveness Probe проверяет его работоспособность и при повторных
+неудачных проверках приводит к перезапуску контейнера.
+Обе пробы используют эндпоинт /health.
+
+### Ingress
+
+    minikube -p andreev-lab5 addons enable ingress
+    kubectl --context andreev-lab5 apply -f k8s/app-ingress.yaml
+    minikube -p andreev-lab5 ip
+
+Для доступа по имени andreev.local необходимо сопоставить
+IP-адрес Minikube с этим именем в файле /etc/hosts.
+
+    curl http://andreev.local/
+    curl http://andreev.local/health

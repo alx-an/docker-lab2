@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: andreev-redis
+spec:
+  type: ClusterIP
+  selector:
+    app: andreev-redis
+  ports:
+    - port: 6468
+      targetPort: 6379
+      protocol: TCP

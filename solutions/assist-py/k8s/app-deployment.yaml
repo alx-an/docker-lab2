@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: andreev-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: andreev-app
+  template:
+    metadata:
+      labels:
+        app: andreev-app
+    spec:
+      containers:
+        - name: fastapi
+          image: andreev-assistant:lab5
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8098
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: andreev-app-config
+            - secretRef:
+                name: andreev-app-secret
+
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8098
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8098
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 5

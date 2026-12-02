@@ -1,0 +1,17 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: andreev-app-ingress
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: andreev.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: andreev-app
+                port:
+                  number: 8098

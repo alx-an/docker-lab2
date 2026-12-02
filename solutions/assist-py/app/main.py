@@ -3,6 +3,11 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 import os
 import httpx
+import socket
+import asyncio
+from datetime import datetime, timezone
+from sqlalchemy import text
+from fastapi.responses import JSONResponse
 
 from app.database import engine, get_db
 from app.models import Base
@@ -16,6 +21,18 @@ OWNER = os.getenv("APP_OWNER", "anonymous")
 SECRET_KEY = os.getenv("APP_SECRET", "default_secret")
 
 
+def _meta():
+    return {
+        "hostname": socket.gethostname(),
+        "server_time": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def _check_database():
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
+
+
 class NoteCreate(BaseModel):
     text: str
 
@@ -25,14 +42,39 @@ async def root():
     return {
         "message": f"👋 Привет, {OWNER}!",
         "service": "personal-assistant",
-        "version": "2.0",
+        "version": "3.0",
+        **_meta(),
         "endpoints": ["/me", "/notes", "/weather/{city}", "/secret/{key}"],
     }
 
 
 @app.get("/health")
 async def health():
-    return {"status": "healthy", "owner": OWNER}
+    try:
+        await asyncio.to_thread(_check_database)
+        db_ok = True
+    except Exception:
+        db_ok = False
+
+    try:
+        redis_ok = bool(await asyncio.wait_for(
+            redis_client.ping(), timeout=2
+        ))
+    except Exception:
+        redis_ok = False
+
+    healthy = db_ok and redis_ok
+
+    return JSONResponse(
+        status_code=200 if healthy else 503,
+        content={
+            "status": "healthy" if healthy else "unhealthy",
+            "owner": OWNER,
+            "database": "connected" if db_ok else "unavailable",
+            "redis": redis_ok,
+            **_meta(),
+        },
+    )
 
 
 @app.get("/me")
@@ -120,6 +162,7 @@ async def create_note(note: NoteCreate, db: Session = Depends(get_db)):
         "note_id": db_note.id,
         "owner": db_note.owner,
         "text": db_note.text[:50],
+        **_meta(),
     }
 
 
@@ -129,6 +172,7 @@ async def list_notes(db: Session = Depends(get_db)):
     return {
         "owner": OWNER,
         "count": len(db_notes),
+        **_meta(),
         "notes": [
             {
                 "id": n.id,
@@ -179,7 +223,7 @@ async def weather(city: str):
 
     cached = await redis_client.get(key)
     if cached is not None:
-        return {**json.loads(cached), "source": "cache"}
+        return {**json.loads(cached), "source": "cache", **_meta()}
 
     result = await _weather_uncached(city)
     if not isinstance(result, dict) or result.get("error"):
@@ -189,7 +233,7 @@ async def weather(city: str):
     await redis_client.setex(
         key, CACHE_TTL, json.dumps(result, ensure_ascii=False)
     )
-    return result
+    return {**result, **_meta()}
 
 @app.get("/cache/stats")
 async def cache_stats():

@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: andreev-app-config
+data:
+  POSTGRES_HOST: "andreev-postgres"
+  POSTGRES_DB: "andreev98"
+  POSTGRES_USER: "user_98"
+  POSTGRES_PORT: "5528"
+  CACHE_TTL: "120"
+  APP_OWNER: "andreev"
+  APP_PORT: "8098"
+  REDIS_URL: "redis://andreev-redis:6468/0"
