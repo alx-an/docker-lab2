@@ -42,7 +42,7 @@ async def root():
     return {
         "message": f"👋 Привет, {OWNER}!",
         "service": "personal-assistant",
-        "version": "3.0",
+        "version": "3.1",
         **_meta(),
         "endpoints": ["/me", "/notes", "/weather/{city}", "/secret/{key}"],
     }

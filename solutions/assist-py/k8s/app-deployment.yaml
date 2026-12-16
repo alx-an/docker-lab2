@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: andreev-app
 spec:
-  replicas: 1
+  replicas: 4
   selector:
     matchLabels:
       app: andreev-app
@@ -12,10 +12,17 @@ spec:
       labels:
         app: andreev-app
     spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: andreev-app
       containers:
         - name: fastapi
-          image: andreev-assistant:lab5
-          imagePullPolicy: Never
+          image: ghcr.io/alx-an/docker-lab2:sha-565fe53
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8098
               protocol: TCP

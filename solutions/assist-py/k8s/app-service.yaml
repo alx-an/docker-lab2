@@ -11,3 +11,4 @@ spec:
       protocol: TCP
       port: 8098
       targetPort: 8098
+      nodePort: 30098
