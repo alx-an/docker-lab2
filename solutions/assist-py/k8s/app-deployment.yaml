@@ -21,7 +21,7 @@ spec:
               app: andreev-app
       containers:
         - name: fastapi
-          image: ghcr.io/alx-an/docker-lab2:sha-565fe53
+          image: ghcr.io/alx-an/docker-lab2:sha-5660b1f
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8098
