@@ -1,0 +1,138 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{gost}[2026/10/25 Laboratory report formatting based on GOST 7.32-2017]
+% Standard record: https://protect.gost.ru/gost/details/7d280e43-7036-4a69-8e6e-d15867028343
+% Formatting clauses: https://typst-gost.ru/docs/advanced_usage/customization
+
+\RequirePackage{iftex}
+\ifPDFTeX
+  \RequirePackage{cmap}
+  \RequirePackage[utf8]{inputenc}
+  \RequirePackage[T2A]{fontenc}
+\else
+  \RequirePackage{fontspec}
+  \setmainfont{Times New Roman}
+  \setmonofont{Consolas}
+
+\fi
+\RequirePackage[english,russian]{babel}
+\RequirePackage[
+  a4paper,left=30mm,right=15mm,top=20mm,bottom=20mm,
+  headheight=0pt,headsep=0pt,footskip=9mm
+]{geometry}
+\makeatletter
+\renewcommand{\normalsize}{\@setfontsize\normalsize{14pt}{17pt}}
+\makeatother
+\normalsize
+\RequirePackage{setspace}
+\onehalfspacing
+\RequirePackage{indentfirst}
+\setlength{\parindent}{1.25cm}
+\setlength{\parskip}{0pt}
+\clubpenalty=10000
+\widowpenalty=10000
+\emergencystretch=2em
+
+\RequirePackage{graphicx}
+\RequirePackage{float}
+\RequirePackage{array,tabularx,longtable}
+\RequirePackage{amsmath,amssymb}
+\RequirePackage{caption}
+\DeclareCaptionLabelSeparator{gost}{~\textendash~}
+\captionsetup{labelsep=gost,font=normalsize}
+\captionsetup[figure]{name=Рисунок,justification=centering}
+\captionsetup[table]{name=Таблица,position=top,justification=raggedright,singlelinecheck=false}
+
+\RequirePackage{titlesec}
+\titleformat{\chapter}[block]
+  {\normalfont\normalsize\bfseries}{\thechapter}{0.75em}{}
+\titleformat{\section}[block]
+  {\normalfont\normalsize\bfseries}{\thesection}{0.75em}{}
+\titleformat{\subsection}[block]
+  {\normalfont\normalsize\bfseries}{\thesubsection}{0.75em}{}
+\titlespacing*{\chapter}{\parindent}{0pt}{\baselineskip}
+\titlespacing*{\section}{\parindent}{\baselineskip}{0.5\baselineskip}
+\titlespacing*{\subsection}{\parindent}{\baselineskip}{0.5\baselineskip}
+\RequirePackage{tocloft}
+\renewcommand{\cfttoctitlefont}{\hfill\normalsize\bfseries}
+\renewcommand{\cftaftertoctitle}{\hfill}
+\setlength{\cftbeforetoctitleskip}{0pt}
+\setlength{\cftaftertoctitleskip}{\baselineskip}
+\renewcommand{\cftchapleader}{\cftdotfill{\cftdotsep}}
+\setcounter{tocdepth}{1}
+\addto\captionsrussian{
+  \renewcommand{\contentsname}{СОДЕРЖАНИЕ}
+  \renewcommand{\bibname}{СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ}
+}
+
+\RequirePackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyfoot[C]{\thepage}
+  \renewcommand{\headrulewidth}{0pt}
+}
+\RequirePackage{enumitem}
+\setlist[itemize]{label=\textendash,leftmargin=\parindent,itemsep=0pt,topsep=0.3\baselineskip}
+\setlist[enumerate]{leftmargin=\parindent,itemsep=0pt,topsep=0.3\baselineskip}
+\RequirePackage{fancyvrb}
+\DefineVerbatimEnvironment{code}{Verbatim}{fontsize=\fontsize{10bp}{11.4bp}\selectfont,baselinestretch=1}
+\RequirePackage[hidelinks,unicode,breaklinks]{hyperref}
+\RequirePackage{xurl}
+\urlstyle{same}
+
+\counterwithout{figure}{chapter}
+\counterwithout{table}{chapter}
+\counterwithout{equation}{chapter}
+\newcommand{\reportelement}[1]{
+  \clearpage\phantomsection
+  \addcontentsline{toc}{chapter}{\MakeUppercase{#1}}
+  \begin{center}\bfseries\MakeUppercase{#1}\end{center}
+  \vspace{0.5\baselineskip}
+}
+\makeatletter
+\renewcommand{\@biblabel}[1]{#1.}
+\renewenvironment{thebibliography}[1]{
+  \reportelement{Список использованных источников}
+  \list{\@biblabel{\@arabic\c@enumiv}}{
+    \settowidth\labelwidth{\@biblabel{#1}}
+    \leftmargin\labelwidth
+    \advance\leftmargin\labelsep
+    \usecounter{enumiv}
+    \let\p@enumiv\@empty
+    \renewcommand{\theenumiv}{\@arabic\c@enumiv}
+  }
+}{\endlist}
+\makeatother
+\newcommand{\reportscreenshot}[3]{%
+  \par\addvspace{8bp}\begingroup\centering\setlength{\parskip}{0pt}%
+  \noindent\includegraphics[width=#1\linewidth]{figures/#2.png}\par
+  \nobreak\vspace{3bp}\refstepcounter{figure}\label{fig:#2}%
+  {\fontsize{14bp}{16bp}\selectfont\linespread{1}\selectfont Рисунок~\thefigure~– #3\par}%
+  \endgroup}
+
+\newcommand{\bodyfont}{%
+  \linespread{1}\fontsize{14bp}{24bp}\selectfont
+  \setlength{\parskip}{8bp}\setlength{\parindent}{1.25cm}%
+  \setlength{\topsep}{2bp}\setlength{\partopsep}{0pt}%
+  \raggedbottom\sloppy}
+\makeatletter
+\newcommand{\pageformat}[2]{%
+  \clearpage
+  \setlength{\paperwidth}{#1}\setlength{\paperheight}{#2}%
+  \setlength{\textwidth}{\dimexpr\paperwidth-45mm\relax}%
+  \setlength{\textheight}{\dimexpr\paperheight-40mm\relax}%
+  \Gm@changelayout
+  \setlength{\headwidth}{\textwidth}%
+  \ifPDFTeX\pdfpagewidth=#1\pdfpageheight=#2\fi}
+\makeatother
+\ifXeTeX
+  \AddToHook{shipout/background}{\special{papersize=\the\paperwidth,\the\paperheight}}
+\fi
+\newcommand{\reportheading}[3]{%
+  \phantomsection\label{part:#1}%
+  \ifnum#2=2\pdfbookmark[1]{#3}{sec#1}\else\pdfbookmark[0]{#3}{sec#1}\fi
+  \ifnum#2=0{\centering\bfseries #3\par}\else{\bfseries #3\par}\fi}

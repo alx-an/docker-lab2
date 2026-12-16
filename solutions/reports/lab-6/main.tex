@@ -1,0 +1,58 @@
+% !TeX program = xelatex
+\documentclass[14pt,a4paper,oneside]{extreport}
+\usepackage{gost}
+\newcommand{\LabNumber}{6}
+\newcommand{\LabTitle}{Kubernetes на двух машинах и CI/CD: автоматическая сборка образа и выкатка в кластер}
+\newcommand{\CourseName}{Контейнеризация и оркестрация приложений}
+\newcommand{\StudentName}{Андреев Александр}
+\newcommand{\StudentShortName}{Андреев А. А.}
+\newcommand{\StudentISU}{464998}
+\newcommand{\StudentGroup}{К3320}
+\newcommand{\FacultyName}{Прикладной информатики}
+\newcommand{\DegreeProgramme}{11.03.02 Инфокоммуникационные технологии и системы связи}
+\newcommand{\EducationProgramme}{Программирование в\\инфокоммуникационных системах}
+\newcommand{\TeacherName}{Аминов Н.С.}
+\newcommand{\ReportCity}{Санкт-Петербург}
+\newcommand{\ReportYear}{2026}
+\hypersetup{pdftitle={Лабораторная работа № 6},pdfauthor={\StudentName},pdfsubject={\CourseName}}
+\newcommand{\signatureline}[2]{%
+\noindent\makebox[50mm][l]{\textbf{#1}}\makebox[31mm]{\hrulefill}\hspace{12mm}%
+\makebox[18mm]{\hrulefill}\hspace{16mm}\underline{\strut\ #2}\par
+\vspace{7bp}{\fontsize{9bp}{11bp}\selectfont\hspace*{50mm}\makebox[31mm]{(дата)}\hspace{12mm}%
+\makebox[18mm]{(подпись)}\hspace{16mm}\makebox[35mm]{(Ф.И.О.)}\par}}
+\begin{document}
+\begin{titlepage}
+\thispagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\linespread{1}\fontsize{14bp}{16bp}\selectfont
+{\centering
+\resizebox{.94\linewidth}{!}{\bfseries Министерство науки и высшего образования Российской Федерации}\par
+\vspace{19bp}
+{\fontsize{13bp}{15bp}\selectfont
+\resizebox{.97\linewidth}{!}{ФЕДЕРАЛЬНОЕ ГОСУДАРСТВЕННОЕ АВТОНОМНОЕ ОБРАЗОВАТЕЛЬНОЕ}\par
+УЧРЕЖДЕНИЕ ВЫСШЕГО ОБРАЗОВАНИЯ\par}
+\vspace{15bp}
+\resizebox{.99\linewidth}{!}{\bfseries НАЦИОНАЛЬНЫЙ ИССЛЕДОВАТЕЛЬСКИЙ УНИВЕРСИТЕТ ИТМО}\par
+\vspace{14bp}\textbf{ITMO University}\par
+\vspace{88bp}
+{\fontsize{12bp}{14bp}\selectfont\bfseries ЛАБОРАТОРНАЯ \LabNumber\par}}
+\vspace{15bp}
+\raggedright
+\textbf{По дисциплине} \CourseName\par\vspace{14bp}
+\textbf{Тема работы} \LabTitle\par\vspace{14bp}
+\textbf{Обучающийся} \StudentName\par\vspace{14bp}
+\textbf{Факультет} \FacultyName\par\vspace{14bp}
+\textbf{Группа} \StudentGroup\par\vspace{14bp}
+\textbf{Направление подготовки} \DegreeProgramme\par\vspace{14bp}
+\textbf{Образовательная программа} \EducationProgramme\par
+\vfill
+\signatureline{Обучающийся}{\StudentShortName}
+\vspace{22bp}
+\signatureline{Руководитель}{\TeacherName}
+\vfill
+{\centering \ReportCity\ \ReportYear\par}\vspace*{15bp}
+\end{titlepage}
+\setcounter{page}{2}
+\input{Paper}
+\end{document}

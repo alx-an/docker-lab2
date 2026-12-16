@@ -1,0 +1,311 @@
+\setlength{\parskip}{0pt}
+\linespread{1}\fontsize{14bp}{21bp}\selectfont
+\centerline{СОДЕРЖАНИЕ}
+\vspace{21bp}
+\noindent\hyperref[part:1]{ВВЕДЕНИЕ}\nobreak\dotfill\pageref{part:1}\par
+\noindent\hyperref[part:2]{1 КЛАСТЕР ИЗ ДВУХ УЗЛОВ}\nobreak\dotfill\pageref{part:2}\par
+\noindent\hyperref[part:3]{2 НАСТРОЙКА CI В GITHUB ACTIONS}\nobreak\dotfill\pageref{part:3}\par
+\noindent\hspace*{6.5mm}\hyperref[part:4]{2.1 Сборка и публикация образа}\nobreak\dotfill\pageref{part:4}\par
+\noindent\hyperref[part:5]{3 РАЗВЕРТЫВАНИЕ ПРИЛОЖЕНИЯ НА ДВУХ УЗЛАХ}\nobreak\dotfill\pageref{part:5}\par
+\noindent\hspace*{6.5mm}\hyperref[part:6]{3.1 Размещение подов}\nobreak\dotfill\pageref{part:6}\par
+\noindent\hspace*{6.5mm}\hyperref[part:7]{3.2 Доступ к приложению и балансировка нагрузки}\nobreak\dotfill\pageref{part:7}\par
+\noindent\hspace*{6.5mm}\hyperref[part:8]{3.3 Проверка кеширования и работы с PostgreSQL}\nobreak\dotfill\pageref{part:8}\par
+\noindent\hyperref[part:9]{4 ROLLING UPDATE И ОТКАТ ВЕРСИИ}\nobreak\dotfill\pageref{part:9}\par
+\noindent\hspace*{6.5mm}\hyperref[part:10]{4.1 Возврат к предыдущей версии}\nobreak\dotfill\pageref{part:10}\par
+\noindent\hspace*{6.5mm}\hyperref[part:11]{4.2 Бонусное задание. Закрепление образа в манифесте}\nobreak\dotfill\pageref{part:11}\par
+\noindent\hyperref[part:12]{5 ПРОВЕРКА ОТКАЗОУСТОЙЧИВОСТИ}\nobreak\dotfill\pageref{part:12}\par
+\noindent\hspace*{6.5mm}\hyperref[part:13]{5.1 Остановка и восстановление Worker}\nobreak\dotfill\pageref{part:13}\par
+\noindent\hspace*{6.5mm}\hyperref[part:14]{5.2 Финальный артефакт}\nobreak\dotfill\pageref{part:14}\par
+\noindent\hyperref[part:15]{ЗАКЛЮЧЕНИЕ}\nobreak\dotfill\pageref{part:15}\par
+
+\clearpage
+\bodyfont
+\reportheading{1}{0}{ВВЕДЕНИЕ}
+
+Цель работы – собрать кластер Kubernetes из двух узлов, настроить сборку и публикацию образа в GitHub Actions, развернуть приложение из лабораторной работы \textnumero~5 и проверить обновление и откат версии.\par
+
+Работа выполнена 16.12.2026 на двух виртуальных машинах Oracle VirtualBox с Ubuntu 24.04.4 LTS. Персональные параметры и настройки приложения приведены в таблице 1.\par
+\noindent Таблица 1 – Персональные параметры\par
+{\setlength{\parskip}{0pt}\linespread{1}\fontsize{13bp}{15bp}\selectfont
+\renewcommand{\arraystretch}{1.4}
+\noindent\begin{tabularx}{\linewidth}{|*{2}{>{\centering\arraybackslash}X|}}\hline
+\textbf{Параметр} & \textbf{Значение}\\ \hline
+Студент & \StudentName\\ \hline
+Номер ИСУ, группа & \StudentISU, \StudentGroup\\ \hline
+Напарник & Работа выполнена самостоятельно\\ \hline
+Префикс и APP\_OWNER & andreev\\ \hline
+Секретный ключ APP\_SECRET & Хранится в Kubernetes Secret\\ \hline
+NodePort приложения & 30000 + 98 = 30098\\ \hline
+Порт приложения (APP\_PORT) & 8098\\ \hline
+PostgreSQL: сервис / контейнер & 5528 / 5432\\ \hline
+Redis: сервис / контейнер & 6468 / 6379\\ \hline
+Пользователь PostgreSQL & user\_98\\ \hline
+Имя базы данных & andreev98\\ \hline
+Время хранения в кеше (CACHE\_TTL) & 120 секунд\\ \hline
+Запрос на том (PVC) & andreev-postgres-pvc\\ \hline
+Объем тома и класс хранилища & 1 GiB, local-path\\ \hline
+Контейнер и число реплик & fastapi, 4\\ \hline
+Версия k3s & v1.37.3+k3s1\\ \hline
+\end{tabularx}\par}
+
+\clearpage
+\bodyfont
+\reportheading{2}{1}{1 КЛАСТЕР ИЗ ДВУХ УЗЛОВ}
+
+Для обеих виртуальных машин выбран режим «Сетевой мост» (Bridged Adapter). В качестве сетевого адаптера использован интерфейс Wi-Fi. Подключение машин показано на схеме 1.\par
+{\centering\setlength{\parskip}{0pt}\linespread{1}\fontsize{14bp}{17bp}\selectfont
+Wi-Fi (Bridged Adapter)\par
+\begin{tabular}{ccc}
+\textbf{andreev-master} & & \textbf{andreev-worker}\\
+192.168.1.237 & $\longleftarrow$ k3s, TCP 6443 $\longleftarrow$ & 192.168.1.142\\
+Master, role=db & & Worker, role=app
+\end{tabular}\par
+\vspace{4bp}Схема 1 – Подключение узлов кластера\par}
+
+На первой машине установлен сервер k3s. Вторая машина подключена к нему в качестве агента по адресу https://192.168.1.237:6443. Состояние узлов проверено на Master командой kubectl get nodes -o wide (рисунок 1).\par
+\reportscreenshot{1}{01}{Состояние узлов после подключения Worker}
+
+Оба узла перешли в состояние Ready. Для выбора узла при запуске PostgreSQL назначены метки. Их значения выведены в отдельной колонке ROLE на рисунке 2.\par
+\begin{code}
+kubectl label node andreev-master role=db
+kubectl label node andreev-worker role=app
+kubectl get nodes -o wide -L role
+\end{code}
+\reportscreenshot{1}{02}{Метки узлов кластера}
+
+Класс local-path выделяет каталог на диске конкретной машины. Для PostgreSQL в задании 1.4 выбран Master с меткой role=db. При повторном запуске пода на этом узле база использует тот же каталог. На Worker этих файлов нет. PVC связывает под с томом, но не копирует данные между узлами.\par
+
+\clearpage
+\bodyfont
+\reportheading{3}{1}{2 НАСТРОЙКА CI В GITHUB ACTIONS}
+
+От ветки lab-5 создана ветка lab-6. В корне репозитория добавлен файл .github/workflows/ci.yml. Ниже приведено его полное содержимое.\par
+\begin{code}
+name: ci
+
+on:
+  push:
+    branches: [main, lab-6]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: solutions/assist-py
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install --no-cache-dir -r requirements.txt
+      - name: Syntax check
+        run: python -m compileall app
+
+  build-and-push:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=sha,format=short
+            type=raw,value=latest
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./solutions/assist-py
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+\end{code}
+
+\clearpage
+\bodyfont
+\reportheading{4}{2}{2.1 Сборка и публикация образа}
+
+После отправки коммита 565fe53 в ветку lab-6 запустился процесс ci. Задача test установила зависимости и проверила синтаксис файлов в каталоге app. После ее завершения началась сборка образа (рисунок 3).\par
+\reportscreenshot{1}{03}{Результат первого запуска GitHub Actions}
+
+Обе задачи завершились успешно. Задача build-and-push опубликовала в GitHub Container Registry (GHCR) образ для linux/amd64 и linux/arm64 с тегами sha-565fe53 и latest.\par
+\noindent\href{https://github.com/alx-an/docker-lab2/actions/runs/49805511822}{\underline{https://github.com/alx-an/docker-lab2/actions/runs/49805511822}}\par
+
+Для проверки доступности образа выполнено его скачивание по тегу latest. Результат приведен на рисунке 4.\par
+\begin{code}
+docker pull ghcr.io/alx-an/docker-lab2:latest
+\end{code}
+\reportscreenshot{0.78}{04}{Загрузка образа из GHCR}
+
+\clearpage
+\bodyfont
+\reportheading{5}{1}{3 РАЗВЕРТЫВАНИЕ ПРИЛОЖЕНИЯ НА ДВУХ УЗЛАХ}
+\reportheading{6}{2}{3.1 Размещение подов}
+
+Для приложения задано четыре реплики. При первом запуске использован образ ghcr.io/alx-an/docker-lab2:sha-565fe53. В шаблон пода добавлено ограничение на распределение реплик по именам узлов.\par
+\begin{code}
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app: andreev-app
+\end{code}
+
+У приложения нет nodeSelector. Для PostgreSQL в поле nodeSelector задано role: db. Манифесты применены из каталога solutions/assist-py. Поды, сервисы и состояние тома показаны на рисунке 5.\par
+\begin{code}
+kubectl apply -f k8s/
+kubectl get pods -o wide
+kubectl get svc
+kubectl get pvc
+\end{code}
+\reportscreenshot{1}{05}{Распределение подов, сервисы и том PostgreSQL}
+
+На каждом узле запущено по два пода FastAPI. PostgreSQL размещен на Master, Redis – на Worker. Запрос andreev-postgres-pvc получил статус Bound. Для него выделен том объемом 1 GiB с режимом ReadWriteOnce.\par
+
+\clearpage
+\bodyfont
+\reportheading{7}{2}{3.2 Доступ к приложению и балансировка нагрузки}
+
+Сервис andreev-app принимает запросы на порту 30098 обоих узлов и передает их на порт 8098 приложения. На рисунке 6 приведены ответы на запросы к обоим адресам и значение APP\_OWNER из ConfigMap.\par
+\begin{code}
+curl http://192.168.1.237:30098/
+curl http://192.168.1.142:30098/
+curl http://192.168.1.237:30098/health
+kubectl get configmap andreev-app-config -o jsonpath='{.data.APP_OWNER}'
+\end{code}
+\reportscreenshot{1}{06}{Ответы FastAPI через Master и Worker}
+
+Оба ответа содержат версию 3.0 и приветствие владельца andreev. Запрос к Master обработал под с окончанием имени lwzd6 на Worker, а запрос к Worker – под p6lwt на Master. Проверка /health вернула статус healthy, database = connected и redis = true.\par
+
+Для проверки балансировки на один адрес Worker отправлено десять запросов. Из каждого ответа выведено поле hostname (рисунок 7).\par
+\reportscreenshot{0.62}{07}{Имена подов в ответах на десять запросов}
+
+Запросы обработали все четыре пода. На под p6lwt пришлось пять запросов, на pltg9 – три, на 7kh4 и lwzd6 – по одному.\par
+
+\clearpage
+\pageformat{297mm}{210mm}
+\bodyfont
+\reportheading{8}{2}{3.3 Проверка кеширования и работы с PostgreSQL}
+
+Данные о погоде в Москве запрошены сначала через Master, затем через Worker. Для проверки общей базы заметка создана через Master и прочитана через Worker (рисунок 8).\par
+\begin{code}
+curl http://192.168.1.237:30098/weather/Moscow
+curl http://192.168.1.142:30098/weather/Moscow
+curl -X POST http://192.168.1.237:30098/notes -H "Content-Type: application/json" \
+  -d '{"text":"ЛР6: кластер из двух узлов"}'
+curl http://192.168.1.142:30098/notes
+\end{code}
+\reportscreenshot{1}{08}{Получение погоды, запись и чтение заметки}
+
+В первом ответе поле source имеет значение api, во втором – cache. Оба запроса погоды обработал один под. Заметку с номером 1 сохранил под lwzd6, а прочитал под 7kh4. Текст и владелец записи совпали.\par
+
+\clearpage
+\bodyfont
+\reportheading{9}{1}{4 ROLLING UPDATE И ОТКАТ ВЕРСИИ}
+
+В app/main.py значение version в ответе GET / изменено с 3.0 на 3.1. После успешной сборки коммита 5660b1f обновлен образ контейнера fastapi. Ход замены подов показан на рисунке 9.\par
+\begin{code}
+kubectl set image deployment/andreev-app fastapi=ghcr.io/alx-an/docker-lab2:sha-5660b1f
+kubectl rollout status deployment/andreev-app
+\end{code}
+\reportscreenshot{0.9}{09}{Поэтапное обновление четырех реплик FastAPI до версии 3.1}
+
+\clearpage
+\bodyfont
+\reportheading{10}{2}{4.1 Возврат к предыдущей версии}
+
+После обновления команда rollout status сообщила об успешном завершении операции, а GET / вернул версию 3.1. Затем выполнен откат к предыдущей ревизии Deployment (рисунок 10).\par
+\begin{code}
+kubectl rollout history deployment/andreev-app
+kubectl rollout undo deployment/andreev-app
+kubectl rollout status deployment/andreev-app
+\end{code}
+\reportscreenshot{0.86}{10}{Откат к образу sha-565fe53 и проверка версии 3.0}
+
+\clearpage
+\pageformat{210mm}{297mm}
+\bodyfont
+\reportheading{11}{2}{4.2 Бонусное задание. Закрепление образа в манифесте}
+
+После отката приложение снова вернуло версию 3.0. Один под версии 3.1 еще находился в состоянии Terminating. При откате kubectl предупредил, что аннотация последней примененной конфигурации не обновляется.\par
+
+Для повторного развертывания версии 3.1 в k8s/app-deployment.yaml изменен только тег образа. Изменение сохранено отдельным коммитом 57d961a. После применения манифестов образ в файле сопоставлен с образом в Deployment (рисунок 11).\par
+\begin{code}[fontsize=\fontsize{9.5bp}{11bp}\selectfont]
+kubectl apply -f k8s/
+kubectl rollout status deployment/andreev-app
+grep "image:" k8s/app-deployment.yaml
+kubectl get deploy andreev-app -o jsonpath='{.spec.template.spec.containers[0].image}'
+\end{code}
+\reportscreenshot{1}{11}{Сопоставление образа в Git и в кластере}
+
+В обоих случаях указан ghcr.io/alx-an/docker-lab2:sha-5660b1f. Запрос к приложению вернул версию 3.1. Три пода работали на Worker и один на Master. Ограничение maxSkew учитывается при назначении нового пода. После удаления старых реплик планировщик не перемещает уже работающие поды для выравнивания их числа.\par
+
+Выбор тега в задании 4.3 важен и при откате. Тег latest меняется при каждой публикации. По нему нельзя определить, какая сборка работала до обновления. Тег с SHA указывает на конкретный коммит и позволяет явно выбрать предыдущую сборку. Для строгой фиксации содержимого образа можно использовать его digest.\par
+
+\clearpage
+\bodyfont
+\reportheading{12}{1}{5 ПРОВЕРКА ОТКАЗОУСТОЙЧИВОСТИ}
+\reportheading{13}{2}{5.1 Остановка и восстановление Worker}
+
+На Worker остановлена служба k3s-agent. После этого на Master повторно проверены состояния узлов и подов (рисунок 12).\par
+\begin{code}
+sudo systemctl stop k3s-agent
+\end{code}
+\reportscreenshot{1}{12}{Состояние кластера после остановки агента}
+
+Узел andreev-master сохранил статус Ready, а andreev-worker перешел в NotReady. Три пода приложения и под Redis на Worker некоторое время продолжали отображаться как Running. После остановки агента сервер перестал получать от него сведения о состоянии контейнеров. Поэтому по последнему статусу нельзя судить о доступности этих подов.\par
+
+На Worker служба запущена повторно. Результат проверки с управляющего узла приведен на рисунке 13.\par
+\begin{code}
+sudo systemctl start k3s-agent
+\end{code}
+\reportscreenshot{1}{13}{Состояние узлов и подов после запуска агента}
+
+Оба узла снова находятся в состоянии Ready. Имена подов и значения в колонке NODE совпадают с полученными до остановки агента. За время наблюдения переноса подов на Master не зафиксировано.\par
+
+\clearpage
+\pageformat{297mm}{210mm}
+\bodyfont
+\reportheading{14}{2}{5.2 Финальный артефакт}
+
+На управляющей машине выведены время проверки, имя пользователя и имя хоста. Затем получены списки узлов, подов, сервисов и имя образа из Deployment (рисунок 14).\par
+\reportscreenshot{1}{14}{Итоговое состояние кластера 16.12.2026 в 14:48:31}
+
+Команды выполнены от имени vboxuser@Ubuntu-Lab. Оба узла готовы к работе. На andreev-master размещены PostgreSQL и одна реплика FastAPI, на andreev-worker – Redis и три реплики FastAPI. Все шесть подов имеют статус Running. Для сервиса andreev-app указан порт 8098:30098/TCP, для приложения – образ с тегом sha-5660b1f.\par
+
+\clearpage
+\pageformat{210mm}{297mm}
+\bodyfont
+\reportheading{15}{0}{ЗАКЛЮЧЕНИЕ}
+
+На двух виртуальных машинах собран кластер k3s. Четыре реплики приложения FastAPI используют общую базу PostgreSQL и кеш Redis. При первом развертывании на каждом узле работало по две реплики. Через NodePort обоих узлов проверены получение погоды и работа с заметками.\par
+
+GitHub Actions проверяет синтаксис приложения, собирает образ для двух архитектур и публикует его в GHCR. Обновление в кластере выполнено командой kubectl set image. По ответам приложения проверены переход с версии 3.0 на 3.1 и возврат к версии 3.0.\par
+
+После повторного применения манифестов версия 3.1 запущена на обоих узлах. В Git и в кластере указан один и тот же тег sha-5660b1f. При остановке агента изменился статус Worker. После запуска агента оба узла вернулись в состояние Ready, состав подов сохранился.\par
+
+Код приложения, манифесты и отчет размещены в ветке lab-6.\par
+\noindent\href{https://github.com/alx-an/docker-lab2/tree/lab-6}{\underline{https://github.com/alx-an/docker-lab2/tree/lab-6}}\par
+
+Сборка образа версии 3.1 и проверка коммита с закрепленным тегом завершились успешно.\par
+\noindent\href{https://github.com/alx-an/docker-lab2/actions/runs/49811814070}{\underline{https://github.com/alx-an/docker-lab2/actions/runs/49811814070}}\par
+\noindent\href{https://github.com/alx-an/docker-lab2/actions/runs/49822392950}{\underline{https://github.com/alx-an/docker-lab2/actions/runs/49822392950}}\par
